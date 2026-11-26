@@ -53,7 +53,7 @@ export function objectMarkup(catalog: Catalog, texts: AssetTexts, asset: SvgAsse
 export function backgroundMarkup(catalog: Catalog, texts: AssetTexts, scene: Scene, prefix = 'scene-background'): string {
   const palette = activePalette(catalog, scene);
   const background = catalog.backgrounds.find(item => item.paletteId === scene.paletteId) ?? catalog.backgrounds.find(item => item.paletteId === catalog.basePaletteId);
-  if (!background) throw new Error('Фон не найден');
+  if (!background) return `<rect xmlns="${SVG_NS}" width="100%" height="100%" fill="${palette.colors['background.base']}"/>`;
   const asset = background.variants[scene.size];
   const root = preparedSvg(catalog, asset, assetText(texts, asset), palette, 'background', prefix);
   const { width, height } = canvasSize(catalog, scene);

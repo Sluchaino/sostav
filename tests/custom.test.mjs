@@ -1,6 +1,6 @@
+import { catalog } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { readCustomSvg, customLibrary, customTexts, validateCustomObjects } from '../.build/library/custom.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
@@ -9,7 +9,6 @@ import { generateLayouts } from '../.build/editor/layout.js';
 import { exportSvg } from '../.build/editor/svg.js';
 globalThis.DOMParser = DOMParser;
 globalThis.XMLSerializer = XMLSerializer;
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const original = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 100 200"><defs><linearGradient id="paint"><stop stop-color="#ff0000"/></linearGradient></defs><path d="M10 20L60 20L60 200Z" style="fill:URL(#paint);stroke:#123456"/></svg>';
 const item = { id: 'custom-ladder', name: 'Лестница', tags: ['ступени'], meanings: ['рост', 'карьера', 'путь к успеху'], svg: readCustomSvg(original).svg };
 const merged = customLibrary(catalog, [item]);

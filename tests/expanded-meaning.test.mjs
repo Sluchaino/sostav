@@ -1,12 +1,10 @@
+import { catalog } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { selectObjectsByTheme, objectsFromMeaning } from '../.build/editor/meaning.js';
 import { searchObjects } from '../.build/library/index.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
 import { generateLayouts } from '../.build/editor/layout.js';
-
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const selected = phrase => selectObjectsByTheme(catalog, phrase).items.map(item => item.objectId);
 
 test('built-in metaphors cover experience, research, listening, care and combined meanings', () => {

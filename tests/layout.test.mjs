@@ -1,17 +1,13 @@
+import { catalog, texts, createExample } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { generateLayouts, measureLayout, objectsFromNames, parseObjectNames } from '../.build/editor/layout.js';
-import { createBlankScene, createExample, validateScene, compositionScale, reduceHistory } from '../.build/editor/model.js';
+import { createBlankScene, validateScene, compositionScale, reduceHistory } from '../.build/editor/model.js';
 import { exportSvg } from '../.build/editor/svg.js';
-import { inspectSvg } from '../scripts/svg.mjs';
+import { inspectSvg } from './svg.mjs';
 
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
-const root = new URL('../', import.meta.url);
-const catalog = JSON.parse(await readFile(new URL('public/library/catalog.json', root), 'utf8'));
-const assets = [...catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values)), ...catalog.backgrounds.flatMap(item => Object.values(item.variants))];
-const texts = new Map(await Promise.all(assets.map(async asset => [asset.url, await readFile(new URL('public' + asset.url, root), 'utf8')])));
 const sceneOf = names => ({ ...createBlankScene(), objects: objectsFromNames(catalog, names) });
 
 test('names accept Russian aliases, complete phrases, separators and duplicate objects', () => {

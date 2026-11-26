@@ -1,6 +1,6 @@
+import { catalog, texts } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { customLibrary, customTexts, customPaintRoles, monochromePaintRoles } from '../.build/library/custom.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
@@ -8,7 +8,6 @@ import { exportSvg } from '../.build/editor/svg.js';
 import { inspectComposition } from '../.build/editor/preflight.js';
 
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#00ff0080"/></linearGradient></defs><path d="M1 2L30 40Z" fill="url(#g)" stroke="#0000ff" stroke-opacity="0.7"/></svg>';
 const item = { id: 'custom-role-colors', name: 'Разные роли', tags: [], meanings: [], svg, paintRolesByRole: {
   main: { '#FF0000': 'object.primary', '#00FF0080': 'object.secondary', '#0000FF': 'neutral.ink' },

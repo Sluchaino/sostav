@@ -1,8 +1,8 @@
+import { catalog, texts, createExample, customProject } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { canvasSize, createExample, readScene, validateScene, reduceHistory, MAX_CANVAS_DIMENSION } from '../.build/editor/model.js';
+import { canvasSize, readScene, validateScene, reduceHistory, MAX_CANVAS_DIMENSION } from '../.build/editor/model.js';
 import { exportSvg } from '../.build/editor/svg.js';
 import { generateLayouts } from '../.build/editor/layout.js';
 import { inspectComposition } from '../.build/editor/preflight.js';
@@ -10,10 +10,6 @@ import { customLibrary, customTexts } from '../.build/library/custom.js';
 
 globalThis.DOMParser = DOMParser;
 globalThis.XMLSerializer = XMLSerializer;
-const root = new URL('../', import.meta.url);
-const catalog = JSON.parse(await readFile(new URL('public/library/catalog.json', root), 'utf8'));
-const assets = [...catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values)), ...catalog.backgrounds.flatMap(item => Object.values(item.variants))];
-const texts = new Map(await Promise.all(assets.map(async asset => [asset.url, await readFile(new URL('public' + asset.url, root), 'utf8')])));
 const parse = svg => new DOMParser().parseFromString(svg, 'image/svg+xml');
 const paths = doc => Array.from(doc.getElementsByTagName('path')).map(path => path.getAttribute('d'));
 const custom = (width, height) => ({ ...createExample('learning'), formatId: 'custom', customCanvas: { width, height } });
@@ -85,7 +81,7 @@ test('automatic layouts and preflight use custom aspect ratios and actual canvas
 });
 
 test('custom SVG keeps both role maps when saved and exported on a custom canvas', async () => {
-  const scene = JSON.parse(await readFile(new URL('examples/end-to-end/custom-roles.sostav.json', root), 'utf8'));
+  const scene = customProject();
   scene.formatId = 'custom';
   scene.customCanvas = { width: 1500, height: 750 };
   const loaded = readScene(JSON.parse(JSON.stringify(scene)), catalog);

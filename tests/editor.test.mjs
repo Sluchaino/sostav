@@ -1,23 +1,36 @@
+import { catalog, texts, createExample, customProject, siteCatalog } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { createExample, createBlankScene, validateScene, moveLayer, reduceHistory, compositionScale } from '../.build/editor/model.js';
+import { createBlankScene, readScene, validateScene, moveLayer, reduceHistory, compositionScale } from '../.build/editor/model.js';
+import { customLibrary, customTexts } from '../.build/library/custom.js';
 import { exportSvg, preparedSvg } from '../.build/editor/svg.js';
 import { selectObject } from '../.build/library/index.js';
-import { inspectSvg } from '../scripts/svg.mjs';
+import { inspectSvg } from './svg.mjs';
 
 globalThis.DOMParser = DOMParser;
 globalThis.XMLSerializer = XMLSerializer;
-const root = new URL('../', import.meta.url);
-const catalog = JSON.parse(await readFile(new URL('public/library/catalog.json', root), 'utf8'));
-const assets = [...catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values)), ...catalog.backgrounds.flatMap(item => Object.values(item.variants))];
-const texts = new Map(await Promise.all(assets.map(async asset => [asset.url, await readFile(new URL('public' + asset.url, root), 'utf8')])));
 const parse = text => new DOMParser().parseFromString(text, 'image/svg+xml');
 const paths = root => Array.from(root.getElementsByTagName('path')).map(path => path.getAttribute('d'));
 const objectGroups = doc => Array.from(doc.getElementsByTagName('g')).filter(group => group.hasAttribute('data-object-id'));
 
-test('all three examples export valid vector scenes with the original geometry intact', () => {
+test('site exports uploaded artwork and opens legacy projects without bundled SVGs', async () => {
+  const site = siteCatalog;
+  assert.deepEqual(site.objects, []);
+  assert.deepEqual(site.backgrounds, []);
+  const project = customProject();
+  const mixed = { ...project, objects: [...createExample('learning').objects, ...project.objects] };
+  const scene = readScene(mixed, site);
+  assert.deepEqual(scene.objects, project.objects);
+  assert.deepEqual(scene.customObjects, project.customObjects);
+  const doc = parse(exportSvg(customLibrary(site, scene.customObjects), customTexts(new Map(), scene.customObjects), scene));
+  assert.equal(objectGroups(doc).length, scene.objects.length);
+  const blank = parse(exportSvg(site, new Map(), createBlankScene()));
+  assert.equal(blank.getElementsByTagName('rect').length, 1);
+  assert.equal(objectGroups(blank).length, 0);
+});
+
+test('synthetic scenes export valid vector scenes with the original geometry intact', () => {
   for (const example of ['learning', 'finance', 'music']) {
     const scene = createExample(example);
     validateScene(scene, catalog);
@@ -40,23 +53,14 @@ test('all three examples export valid vector scenes with the original geometry i
   }
 });
 
-test('changing size and role substitutes the original file without modifying its paths', () => {
-  const scene = { ...createBlankScene(), size: 'S', objects: [{ instanceId: 'phone', objectId: 'phone', role: 'main', x: 0.5, y: 0.5, rotation: 0 }] };
-  assert.equal(objectGroups(parse(exportSvg(catalog, texts, scene)))[0].getElementsByTagName('path').length, 96);
-  scene.objects[0].role = 'secondary';
-  assert.equal(objectGroups(parse(exportSvg(catalog, texts, scene)))[0].getElementsByTagName('path').length, 155);
-  scene.size = 'L';
-  assert.equal(objectGroups(parse(exportSvg(catalog, texts, scene)))[0].getElementsByTagName('path').length, 155);
-});
-
 test('background accents obey roles, transparency removes the background and dimensions follow format', () => {
   const scene = createExample('learning');
   scene.paletteId = 'aqua'; scene.formatId = 'landscape';
   const doc = parse(exportSvg(catalog, texts, scene));
   const background = Array.from(doc.getElementsByTagName('g')).find(g => g.getAttribute('id') === 'background');
   const paints = inspectSvg(new XMLSerializer().serializeToString(background.getElementsByTagName('svg')[0])).colors;
-  assert.ok(paints.includes('#BEEBEB'));
-  assert.ok(!paints.includes('#FFD4F2'));
+  assert.ok(paints.includes('#E2F2EC'));
+  assert.ok(!paints.includes('#B74D69'));
   assert.equal(doc.documentElement.getAttribute('width'), '1200');
   assert.equal(doc.documentElement.getAttribute('height'), '630');
   scene.backgroundVisible = false;
@@ -68,7 +72,7 @@ test('background accents obey roles, transparency removes the background and dim
 
 test('duplicated SVG definitions and local references get unique prefixes per instance', () => {
   const asset = selectObject(catalog, 'phone', 'L', 'main');
-  const text = '<svg xmlns="http://www.w3.org/2000/svg" width="797" height="462" viewBox="0 0 797 462"><defs><linearGradient id="paint"><stop stop-color="#D7CDF5"/></linearGradient><clipPath id="clip"><rect width="20" height="20"/></clipPath></defs><g clip-path="url(#clip)"><path d="M0 0Z" fill="url(#paint)"/></g></svg>';
+  const text = '<svg xmlns="http://www.w3.org/2000/svg" width="797" height="462" viewBox="0 0 797 462"><defs><linearGradient id="paint"><stop stop-color="#EEEAF8"/></linearGradient><clipPath id="clip"><rect width="20" height="20"/></clipPath></defs><g clip-path="url(#clip)"><path d="M0 0Z" fill="url(#paint)"/></g></svg>';
   const palette = catalog.palettes.find(p => p.id === 'peach');
   for (const prefix of ['first', 'second']) {
     const result = new XMLSerializer().serializeToString(preparedSvg(catalog, asset, text, palette, 'object', prefix));
@@ -76,7 +80,7 @@ test('duplicated SVG definitions and local references get unique prefixes per in
     assert.deepEqual(inspected.definitionIds, [prefix + '-paint', prefix + '-clip']);
     assert.ok(result.includes(`url(#${prefix}-paint)`));
     assert.ok(result.includes(`url(#${prefix}-clip)`));
-    assert.ok(result.includes('#FDD7B9'));
+    assert.ok(result.includes('#F8E9DB'));
   }
 });
 
@@ -88,7 +92,7 @@ test('custom palette projects round-trip and recolor both objects and background
   const restored = JSON.parse(JSON.stringify(scene)); validateScene(restored, catalog);
   const svg = exportSvg(catalog, texts, restored);
   assert.ok(svg.includes('#123456')); assert.ok(svg.includes('#FEDCBA'));
-  assert.ok(!svg.includes('#D7CDF5')); assert.ok(!svg.includes('#F9ECB0'));
+  assert.ok(!svg.includes('#EEEAF8')); assert.ok(!svg.includes('#FFCC84'));
 });
 
 test('project validation rejects unknown objects, invalid coordinates, duplicate ids and bad palettes', () => {

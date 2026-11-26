@@ -1,13 +1,12 @@
+import { catalog, texts } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { normalizePaintColor } from '../.build/library/paint.js';
 import { readCustomSvg, customLibrary, customTexts } from '../.build/library/custom.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
 import { exportSvg } from '../.build/editor/svg.js';
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const xml = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop stop-color="rgb(255, 0, 0)" stop-opacity="0.4"/><stop offset="1" stop-color="#0f08"/></linearGradient></defs><path d="M1 2L30 40Z" fill="url(#g)" stroke="rgba(0, 0, 255, 0.5)" stroke-opacity="0.7"/><rect width="5" height="6" fill="white"/></svg>';
 const object = { id: 'custom-colors', name: 'Цвета', tags: [], meanings: [], svg: xml, paintRoles: { '#FF0000': 'object.primary', '#00FF0088': 'object.secondary', '#0000FF80': 'object.soft' } };
 

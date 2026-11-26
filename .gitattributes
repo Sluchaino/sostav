@@ -7,7 +7,6 @@
 *.css text eol=lf
 *.html text eol=lf
 *.yml text eol=lf
-# SVG byte identity is required by source-integrity.json.
 *.svg -text
 *.txt -text -whitespace
 *.png binary

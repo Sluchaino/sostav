@@ -31,32 +31,8 @@ export interface Scene {
   interpretation?: MeaningResult;
 }
 
-export type ExampleId = 'learning' | 'finance' | 'music';
-export const EXAMPLES: { id: ExampleId; name: string; description: string }[] = [
-  { id: 'learning', name: 'Обучение онлайн', description: 'Книга + телефон' },
-  { id: 'finance', name: 'Безопасные покупки', description: 'Кошелёк + монета' },
-  { id: 'music', name: 'Время для себя', description: 'Наушники + цветы' },
-];
-
 export function createBlankScene(): Scene {
   return { version: 1, name: 'Новая иллюстрация', size: 'L', formatId: 'square', paletteId: 'violet', customPalettes: [], compositionScale: 0.58, backgroundVisible: true, objects: [] };
-}
-
-export function createExample(id: ExampleId): Scene {
-  const scene = createBlankScene();
-  if (id === 'learning') return { ...scene, name: 'Обучение онлайн', objects: [
-    { instanceId: 'example-book', objectId: 'book', role: 'main', x: 0.44, y: 0.4, rotation: -7 },
-    { instanceId: 'example-phone', objectId: 'phone', role: 'main', x: 0.63, y: 0.66, rotation: 6 },
-  ] };
-  if (id === 'finance') return { ...scene, name: 'Безопасные покупки', formatId: 'landscape', paletteId: 'peach', compositionScale: 0.85, objects: [
-    { instanceId: 'example-phone', objectId: 'phone', role: 'secondary', x: 0.64, y: 0.3, rotation: -9 },
-    { instanceId: 'example-wallet', objectId: 'wallet', role: 'main', x: 0.4, y: 0.59, rotation: -5 },
-    { instanceId: 'example-coin', objectId: 'coin', role: 'main', x: 0.76, y: 0.74, rotation: 6 },
-  ] };
-  return { ...scene, name: 'Время для себя', formatId: 'portrait', paletteId: 'aqua', objects: [
-    { instanceId: 'example-vase', objectId: 'flower-vase', role: 'secondary', x: 0.7, y: 0.35, rotation: 0 },
-    { instanceId: 'example-headphones', objectId: 'headphones', role: 'main', x: 0.43, y: 0.59, rotation: -8 },
-  ] };
 }
 
 export const MAX_CANVAS_DIMENSION = 16384;
@@ -108,6 +84,19 @@ export function moveLayer(scene: Scene, instanceId: string, direction: -1 | 1): 
 
 /** Restore the scene even when optional selection history comes from an unsupported version. */
 export function readScene(value: unknown, catalog: Catalog): Scene {
+  if (catalog.retiredObjectIds?.length && value && typeof value === 'object' && 'objects' in value && Array.isArray(value.objects)) {
+    const retired = new Set(catalog.retiredObjectIds);
+    const project = value as Partial<Scene>;
+    const objects = value.objects.filter(item => !retired.has(item?.objectId));
+    const meaning = project.interpretation;
+    const missingMeaning = (Array.isArray(meaning?.items) && meaning.items.some(item => retired.has(item?.objectId)))
+      || (Array.isArray(meaning?.excludedObjectIds) && meaning.excludedObjectIds.some(id => retired.has(id)));
+    if (objects.length !== value.objects.length || missingMeaning) {
+      const migrated = { ...project, objects };
+      if (missingMeaning) delete migrated.interpretation;
+      value = migrated;
+    }
+  }
   if (value && typeof value === 'object' && !Array.isArray(value) && 'selectionReview' in value) {
     const { selectionReview, ...scene } = value;
     validateScene(scene, catalog);

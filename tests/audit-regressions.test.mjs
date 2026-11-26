@@ -1,11 +1,12 @@
+import { catalog, customProject } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {DOMParser,XMLSerializer} from '@xmldom/xmldom';
 import {readCustomSvg,customLibrary} from '../.build/library/custom.js';
 import {namedObjectKeys,objectNameToken,parseObjectNames} from '../.build/editor/layout.js';
 globalThis.DOMParser=DOMParser;globalThis.XMLSerializer=XMLSerializer;
-const c=JSON.parse(await readFile(new URL('../public/library/catalog.json',import.meta.url),'utf8'));
+
+const c = catalog;
 test('SVG inline important preserves valid paints and CSS priority',()=>{
  const parsed=readCustomSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" style="fill:red !important;fill:blue;stroke:green!important;opacity:.5!important"/></svg>');
  const r=new DOMParser().parseFromString(parsed.svg,'image/svg+xml').getElementsByTagName('rect')[0];
@@ -22,7 +23,7 @@ test('named objects keep role identity on deletion/reorder and distinct duplicat
  const duplicates=namedObjectKeys(['phone','phone']);assert.notEqual(duplicates[0].instanceId,duplicates[1].instanceId);
 });
 test('click tokens resolve exact custom objects even with colliding built-in names',async()=>{
- const s=JSON.parse(await readFile(new URL('../examples/end-to-end/custom-roles.sostav.json',import.meta.url),'utf8'));s.customObjects[0].name='Книга';
+ const s=customProject();s.customObjects[0].name='Книга';
  const catalog=customLibrary(c,s.customObjects);
  for(const id of ['book',s.customObjects[0].id])assert.deepEqual(parseObjectNames(catalog,objectNameToken(catalog,id)).objectIds,[id]);
 });

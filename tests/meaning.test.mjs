@@ -1,16 +1,14 @@
+import { catalog, texts } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { selectObjectsByTheme, objectsFromMeaning, validateMeaningResult, THEME_EXAMPLES } from '../.build/editor/meaning.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
 import { generateLayouts } from '../.build/editor/layout.js';
 import { exportSvg } from '../.build/editor/svg.js';
-import { inspectSvg } from '../scripts/svg.mjs';
+import { inspectSvg } from './svg.mjs';
 
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
-const root = new URL('../', import.meta.url);
-const catalog = JSON.parse(await readFile(new URL('public/library/catalog.json', root), 'utf8'));
 const ids = result => result.items.map(item => item.objectId);
 
 test('headlines select existing objects with grounded explanations, not new graphics', () => {
@@ -121,8 +119,6 @@ test('results are deterministic, validate provenance and reject forged or contra
 });
 
 test('headlines run end to end through layout, project persistence and vector export in both sizes and all formats', async () => {
-  const assets = [...catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values)), ...catalog.backgrounds.flatMap(item => Object.values(item.variants))];
-  const texts = new Map(await Promise.all(assets.map(async asset => [asset.url, await readFile(new URL('public' + asset.url, root), 'utf8')])));
   for (const size of ['S', 'L']) for (const format of catalog.formats) for (const prompt of THEME_EXAMPLES) {
     const interpretation = selectObjectsByTheme(catalog, prompt, { includeBackgroundObjects: true });
     const source = { ...createBlankScene(), name: prompt, size, formatId: format.id, objects: objectsFromMeaning(catalog, interpretation), interpretation };

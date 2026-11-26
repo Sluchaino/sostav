@@ -1,12 +1,11 @@
+import { catalog } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 globalThis.DOMParser=DOMParser;globalThis.XMLSerializer=XMLSerializer;
 import { editReview, validateSelectionReview, reviewFromScene, reviewWithSupport } from '../.build/editor/selection.js';
 import { createBlankScene, validateScene, readScene, reduceHistory } from '../.build/editor/model.js';
 import { generateLayouts } from '../.build/editor/layout.js';
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url),'utf8'));
 const item = { objectId:'book',role:'secondary',origin:'rules',reason:'Знания' };
 
 test('review edits retain roles on replacement, enforce limits, deduplicate and honor exclusions',()=>{

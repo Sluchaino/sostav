@@ -61,6 +61,7 @@ export interface Catalog {
   colorRoles: Record<ColorRole, { label: string; targets: PaintTarget[]; editable: boolean }>;
   palettes: Palette[];
   objects: LibraryObject[];
+  retiredObjectIds?: string[];
   backgrounds: Background[];
   warnings: { code: string; message: string; objects?: string[] }[];
 }

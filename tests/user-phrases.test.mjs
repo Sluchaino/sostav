@@ -1,13 +1,12 @@
+import { catalog, texts } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { selectObjectsByTheme, objectsFromMeaning } from '../.build/editor/meaning.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
 import { generateLayouts } from '../.build/editor/layout.js';
 import { exportSvg } from '../.build/editor/svg.js';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const ids = text => selectObjectsByTheme(catalog, text).items.map(item => item.objectId);
 
 test('user-reported rest, gratitude and fresh-start phrases select meaningful existing objects', () => {
@@ -27,12 +26,9 @@ test('user-reported rest, gratitude and fresh-start phrases select meaningful ex
   assert.ok(!ids('Поблагодарить без цветов').includes('flower-vase'));
 });
 
-test('new phrases compose and export in explicitly chosen S and L with original detail variants', async () => {
+test('new phrases compose and export in explicitly chosen S and L with the matching SVG geometry', () => {
   const result = selectObjectsByTheme(catalog, 'Начать с чистого листа');
   const phone = selectObjectsByTheme(catalog, 'Книга и телефон');
-  const assets = catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values));
-  const texts = new Map(await Promise.all(assets.map(async asset => [asset.url, await readFile(new URL('../public' + asset.url, import.meta.url), 'utf8')])));
-  const counts = {};
   for (const size of ['S', 'L']) {
     const base = { ...createBlankScene(), size, backgroundVisible: false, interpretation: result, objects: objectsFromMeaning(catalog, result) };
     for (const variant of generateLayouts(catalog, base)) {
@@ -41,7 +37,8 @@ test('new phrases compose and export in explicitly chosen S and L with original 
     const scene = generateLayouts(catalog, { ...base, interpretation: phone, objects: objectsFromMeaning(catalog, phone) })[0].scene;
     const doc = new DOMParser().parseFromString(exportSvg(catalog, texts, scene), 'image/svg+xml');
     const group = Array.from(doc.getElementsByTagName('g')).find(g => g.getAttribute('data-object-id') === 'phone');
-    counts[size] = group.getElementsByTagName('path').length;
+    const asset = catalog.objects.find(object => object.id === 'phone').variants[size].main;
+    const original = new DOMParser().parseFromString(texts.get(asset.url), 'image/svg+xml');
+    assert.equal(group.getElementsByTagName('path')[0].getAttribute('d'), original.getElementsByTagName('path')[0].getAttribute('d'));
   }
-  assert.deepEqual(counts, { S: 96, L: 155 });
 });

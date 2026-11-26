@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, CheckCheck, ChevronDown, Copy, Download, EyeOff, FilePlus2, FolderOpen, Frame, Grip, Layers3, LayoutGrid, Maximize, Minus, MousePointer2, Plus, Redo2, RotateCcw, Search, Settings2, Shapes, Sparkles, Trash2, Undo2, Upload, X, type LucideIcon } from 'lucide-react';
 import { selectObject, searchObjects, validatePalette, type Catalog, type Palette, type SvgAsset } from '../library/index.js';
-import { activePalette, canvasSize, compositionScale, createBlankScene, createExample, EXAMPLES, moveLayer, objectTransform, reduceHistory, readScene, type ExampleId, type History, type Scene, type SceneObject } from '../editor/model.js';
+import { activePalette, canvasSize, compositionScale, createBlankScene, moveLayer, objectTransform, reduceHistory, readScene, type History, type Scene, type SceneObject } from '../editor/model.js';
 import { backgroundMarkup, exportSvg, objectMarkup, preparedSvg, type AssetTexts } from '../editor/svg.js';
 import { customLibrary, customTexts, readCustomSvg, validateCustomObjects, MAX_SVG_BYTES, type CustomObject } from '../library/custom.js';
 import { CustomObjectDialog } from './CustomObjectDialog.js';
@@ -11,7 +11,8 @@ import { AutoComposeDialog } from './AutoComposeDialog.js';
 import { CanvasSizeForm } from './CanvasSizeForm.js';
 import { editorShortcut } from '../editor/shortcuts.js';
 
-const STORAGE_KEY = 'sostav-project-v1';
+const LEGACY_STORAGE_KEY = 'sostav-project-v1';
+const STORAGE_KEY = 'sostav-project-v2';
 const MAX_FILE_BYTES = 15_000_000;
 const formatNames: Record<string, string> = { square: 'Квадрат', landscape: 'Горизонтальный', portrait: 'Вертикальный' };
 const newId = () => 'i-' + crypto.randomUUID();
@@ -23,14 +24,14 @@ function IconButton({ icon: Icon, label, onClick, disabled = false, active = fal
   return <button type="button" className={`icon-button ${active ? 'active' : ''} ${className}`} onClick={onClick} disabled={disabled} aria-label={label} title={label}><Icon size={18} strokeWidth={1.7} /></button>;
 }
 
-function AssetPreview({ catalog, texts, asset, palette, background = false }: { catalog: Catalog; texts: AssetTexts; asset: SvgAsset; palette: Palette; background?: boolean }) {
+function AssetPreview({ catalog, texts, asset, palette }: { catalog: Catalog; texts: AssetTexts; asset: SvgAsset; palette: Palette }) {
   const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const markup = useMemo(() => {
-    const svg = preparedSvg(catalog, asset, texts.get(asset.url)!, palette, background ? 'background' : 'object', `preview-${prefix}`);
+    const svg = preparedSvg(catalog, asset, texts.get(asset.url)!, palette, 'object', `preview-${prefix}`);
     svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     return new XMLSerializer().serializeToString(svg);
-  }, [catalog, texts, asset, palette, background, prefix]);
+  }, [catalog, texts, asset, palette, prefix]);
   return <span className="asset-preview" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markup }} />;
 }
 
@@ -49,7 +50,7 @@ export function App() {
     let active = true;
     async function load() {
       const response = await fetch('/library/catalog.json');
-      if (!response.ok) throw new Error('Каталог недоступен. Выполните npm run library:build.');
+      if (!response.ok) throw new Error('Не удалось загрузить настройки редактора.');
       const catalog: Catalog = await response.json();
       const assets = [...catalog.objects.flatMap(item => Object.values(item.variants).flatMap(Object.values)), ...catalog.backgrounds.flatMap(item => Object.values(item.variants))];
       const pairs = await Promise.all(assets.map(async asset => {
@@ -69,10 +70,14 @@ export function App() {
 function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; texts: AssetTexts }) {
   const [initial] = useState(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) { const parsed = readScene(JSON.parse(raw), baseCatalog); return { scene: parsed, restored: true, invalid: false }; }
-    } catch { return { scene: createExample('learning'), restored: false, invalid: true }; }
-    return { scene: createExample('learning'), restored: false, invalid: false };
+      const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw) {
+        const project = JSON.parse(raw);
+        const scene = readScene(project, baseCatalog);
+        return { scene, restored: true, invalid: false, removed: project.objects.length - scene.objects.length };
+      }
+    } catch { return { scene: createBlankScene(), restored: false, invalid: true }; }
+    return { scene: createBlankScene(), restored: false, invalid: false };
   });
   const [history, dispatch] = useReducer(reduceHistory<Scene>, { past: [], present: initial.scene, future: [] } as History<Scene>);
   const [draft, setDraft] = useState<Scene | null>(null);
@@ -95,8 +100,7 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
   const [zoom, setZoom] = useState(1);
   const [saved, setSaved] = useState(true);
   const [storageError, setStorageError] = useState(false);
-  const [toast, setToast] = useState(initial.invalid ? 'Сохранённый проект не удалось прочитать. Открыт пример.' : initial.restored ? 'Восстановлен последний проект' : 'Начните с примера или добавьте свои предметы');
-  const [showExamples, setShowExamples] = useState(false);
+  const [toast, setToast] = useState(initial.invalid ? 'Сохранённый проект не удалось прочитать. Открыт пустой холст.' : initial.removed ? 'Проект восстановлен. Встроенные предметы удалены из библиотеки.' : initial.restored ? 'Восстановлен последний проект' : '');
   const [showHelp, setShowHelp] = useState(false);
   const [showCanvasSize, setShowCanvasSize] = useState(false);
   const [showAuto, setShowAuto] = useState(false);
@@ -157,7 +161,6 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
     const object: SceneObject = { instanceId: newId(), objectId: id, role: addRole, x: 0.5 + offset, y: 0.5 + offset, rotation: 0 };
     commit({ ...history.present, objects: [...history.present.objects, object] }); setSelectedId(object.instanceId);
   }
-  function loadExample(id: ExampleId) { const next = { ...createExample(id), customObjects: scene.customObjects ?? [] }; commit(next); setSelectedId(next.objects.at(-1)?.instanceId ?? null); setShowExamples(false); setToast('Открыт пример. Изменения можно отменить.'); }
   function saveProject() { download(fileName(scene.name) + '.sostav.json', JSON.stringify(persistableScene(scene), null, 2), 'application/json'); setToast('Проект сохранён. Его можно открыть и продолжить работу.'); }
   function saveSvg() { setShowPreflight(true); }
   function downloadSvg() {
@@ -171,7 +174,8 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
       const parsed: unknown = JSON.parse(await file.text());
       if (kind === 'project') {
         const value = readScene(parsed, baseCatalog);
-        commit(value); setSelectedId(value.objects.at(-1)?.instanceId ?? null); setToast('Проект открыт');
+        commit(value); setSelectedId(value.objects.at(-1)?.instanceId ?? null);
+        setToast((parsed as Scene).objects.length > value.objects.length ? 'Проект открыт. Встроенные предметы удалены из библиотеки.' : 'Проект открыт');
       } else {
         const value = parsed;
         validatePalette(catalog, value);
@@ -246,7 +250,7 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
       if (action === 'save') { event.preventDefault(); saveProject(); }
       else if (action === 'undo' || action === 'redo') { event.preventDefault(); dispatch({ type: action }); }
       else if (action === 'duplicate') { event.preventDefault(); duplicateSelected(); }
-      else if (action === 'escape') { setSelectedId(null); setShowExamples(false); setShowHelp(false); }
+      else if (action === 'escape') { setSelectedId(null); setShowHelp(false); }
       else if (action === 'delete' && selected) { event.preventDefault(); removeSelected(); }
       else if (selected && ['up', 'down', 'left', 'right'].includes(action)) {
         event.preventDefault(); const step = event.shiftKey ? 10 : 1;
@@ -305,9 +309,8 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
           <button className="upload-svg button secondary" aria-label="Загрузить свои SVG" aria-busy={importingSvg} title="Загрузить свои SVG" disabled={importingSvg} onClick={() => svgInput.current?.click()}><Upload size={15} /><span className="upload-svg-full" aria-hidden="true">{importingSvg ? 'Загружаем…' : 'Загрузить свои SVG'}</span><span className="upload-svg-compact" aria-hidden="true">{importingSvg ? 'Загрузка…' : 'Свои SVG'}</span></button>
           <label className="search-field"><Search size={17} /><input aria-label="Поиск предметов" placeholder="Название или смысл…" value={query} onChange={event => setQuery(event.target.value)} />{query && <button aria-label="Очистить поиск" onClick={() => setQuery('')}><X size={14} /></button>}</label>
           <div className="role-switch" aria-label="Роль добавляемых предметов"><button className={addRole === 'main' ? 'active' : ''} onClick={() => setAddRole('main')} aria-pressed={addRole === 'main'}><span className="role-dot main" />Главные</button><button className={addRole === 'secondary' ? 'active' : ''} onClick={() => setAddRole('secondary')} aria-pressed={addRole === 'secondary'}><span className="role-dot secondary" />Фоновые</button></div>
-          <div className="object-grid">{visibleObjects.map(object => <div className="library-object" key={object.id}><button className="object-card" key={object.id} onClick={() => addObject(object.id)} aria-label={`Добавить: ${object.name}`}><span className="object-image"><AssetPreview catalog={catalog} texts={texts} asset={object.variants[scene.size][addRole]} palette={palette} /><span className="add-badge"><Plus size={16} /></span></span><span className="object-name">{object.name}</span></button>{object.custom && <div className="custom-card-actions"><button onClick={() => { setCustomSection('meaning'); setEditingCustom(object.id); }} aria-label={`Смыслы: ${object.name}`}>Смыслы и цвета</button><button onClick={() => removeCustom(object.id)} aria-label={`Удалить из библиотеки: ${object.name}`}><Trash2 size={12} /></button></div>}</div>)}{!visibleObjects.length && <div className="empty-search"><Search size={24} /><p>Ничего не найдено</p><span>Попробуйте «книга» или «работа»</span></div>}</div>
-        </> : <div className="background-list"><p className="field-hint">Готовые фоны со своей цветовой схемой.</p>{catalog.backgrounds.map(background => <button className={`background-card ${scene.paletteId === background.paletteId && scene.backgroundVisible ? 'active' : ''}`} key={background.id} onClick={() => patch({ paletteId: background.paletteId, backgroundVisible: true })}><AssetPreview catalog={catalog} texts={texts} asset={background.variants[scene.size]} palette={catalog.palettes.find(p => p.id === background.paletteId)!} background /><span>{background.name}</span>{scene.paletteId === background.paletteId && scene.backgroundVisible && <Check size={16} />}</button>)}<button className={`transparent-background ${!scene.backgroundVisible ? 'active' : ''}`} onClick={() => patch({ backgroundVisible: false })}><EyeOff size={17} />Прозрачный фон</button></div>}
-        <div className="library-footer"><span className="tiny-icon"><Layers3 size={15} /></span><span>Только исходные векторы<br /><strong>Без генерации новых объектов</strong></span></div>
+          <div className="object-grid">{visibleObjects.map(object => <div className="library-object" key={object.id}><button className="object-card" key={object.id} onClick={() => addObject(object.id)} aria-label={`Добавить: ${object.name}`}><span className="object-image"><AssetPreview catalog={catalog} texts={texts} asset={object.variants[scene.size][addRole]} palette={palette} /><span className="add-badge"><Plus size={16} /></span></span><span className="object-name">{object.name}</span></button>{object.custom && <div className="custom-card-actions"><button onClick={() => { setCustomSection('meaning'); setEditingCustom(object.id); }} aria-label={`Смыслы: ${object.name}`}>Смыслы и цвета</button><button onClick={() => removeCustom(object.id)} aria-label={`Удалить из библиотеки: ${object.name}`}><Trash2 size={12} /></button></div>}</div>)}{!visibleObjects.length && <div className="empty-search"><Search size={24} /><p>{catalog.objects.length ? 'Ничего не найдено' : 'Пока нет предметов'}</p></div>}</div>
+        </> : <div className="background-list">{[...catalog.palettes, ...scene.customPalettes].map(item => <button className={`background-card ${scene.paletteId === item.id && scene.backgroundVisible ? 'active' : ''}`} key={item.id} onClick={() => patch({ paletteId: item.id, backgroundVisible: true })}><span className="asset-preview" style={{ backgroundColor: item.colors['background.base'] }} /><span>{item.name}</span>{scene.paletteId === item.id && scene.backgroundVisible && <Check size={16} />}</button>)}<button className={`transparent-background ${!scene.backgroundVisible ? 'active' : ''}`} onClick={() => patch({ backgroundVisible: false })}><EyeOff size={17} />Прозрачный фон</button></div>}
       </aside>
 
       <main className="canvas-panel">
@@ -315,7 +318,7 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
           if (event.target.value === 'custom') { setShowCanvasSize(true); return; }
           const { customCanvas: _customCanvas, ...presetScene } = scene;
           commit({ ...presetScene, formatId: event.target.value }); setShowCanvasSize(false);
-        }}>{catalog.formats.map(format => <option key={format.id} value={format.id}>{formatNames[format.id]} · {format.width} × {format.height}</option>)}<option value="custom">{scene.formatId === 'custom' ? `Свой · ${width} × ${height}` : 'Свой размер…'}</option></select><ChevronDown size={14} /></label>{scene.formatId === 'custom' && <IconButton icon={Settings2} label="Изменить размер холста" active={showCanvasSize} onClick={() => setShowCanvasSize(!showCanvasSize)} />}</div><div className="toolbar-actions"><button className="button auto-compose-button" aria-label="Собрать композицию" onClick={() => setShowAuto(true)}><Sparkles size={15} /><span>Собрать композицию</span></button><div className="example-menu"><button className={`button quiet ${showExamples ? 'active' : ''}`} aria-expanded={showExamples} onClick={() => setShowExamples(!showExamples)}><Sparkles size={16} />Примеры<ChevronDown size={14} /></button>{showExamples && <><button className="menu-backdrop" aria-label="Закрыть примеры" onClick={() => setShowExamples(false)} /><div className="dropdown">{EXAMPLES.map(example => <button key={example.id} onClick={() => loadExample(example.id)}><span>{example.name}</span><small>{example.description}</small></button>)}</div></>}</div></div></div>
+        }}>{catalog.formats.map(format => <option key={format.id} value={format.id}>{formatNames[format.id]} · {format.width} × {format.height}</option>)}<option value="custom">{scene.formatId === 'custom' ? `Свой · ${width} × ${height}` : 'Свой размер…'}</option></select><ChevronDown size={14} /></label>{scene.formatId === 'custom' && <IconButton icon={Settings2} label="Изменить размер холста" active={showCanvasSize} onClick={() => setShowCanvasSize(!showCanvasSize)} />}</div><div className="toolbar-actions"><button className="button auto-compose-button" aria-label="Собрать композицию" disabled={!catalog.objects.length} onClick={() => setShowAuto(true)}><Sparkles size={15} /><span>Собрать композицию</span></button></div></div>
         {showCanvasSize && <CanvasSizeForm key={`${scene.formatId}:${width}:${height}`} width={width} height={height} onApply={dimensions => { patch({ formatId: 'custom', customCanvas: dimensions }); setShowCanvasSize(false); }} onClose={() => setShowCanvasSize(false)} />}
         <div className="canvas-viewport" ref={stageContainer}>
           <div className="canvas-space" style={{ minWidth: Math.max(viewport.width, displayWidth + 100), minHeight: Math.max(viewport.height, displayHeight + 100) }}>
@@ -328,7 +331,7 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
                   {selectedId === object.instanceId && <rect className="selection-outline" x={-asset.width / 2 - 10 / scale} y={-asset.height / 2 - 10 / scale} width={asset.width + 20 / scale} height={asset.height + 20 / scale} rx={3 / scale} fill="none" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
                 </g>)}
               </svg>
-              {!scene.objects.length && <div className="empty-artboard"><span><Shapes size={30} /></span><h3>Место для вашей идеи</h3><p>Добавьте предметы из библиотеки слева<br />или откройте готовый пример.</p></div>}
+              {!scene.objects.length && <div className="empty-artboard"><span><Shapes size={30} /></span><h3>Место для вашей идеи</h3><p>Загрузите свой SVG в библиотеку и добавьте его на холст.</p></div>}
             </div>
           </div>
         </div>
@@ -337,7 +340,7 @@ function Editor({ catalog: baseCatalog, texts: baseTexts }: { catalog: Catalog; 
 
       <aside className="properties-panel" aria-label="Настройки иллюстрации">
         <div className="properties-title"><Settings2 size={17} /><h2>Настройки</h2></div>
-        <section className="property-section"><div className="section-title"><h3>Размер иллюстрации</h3><span className="subtle-label">ДЕТАЛИЗАЦИЯ</span></div><div className="size-switch">{(['S', 'L'] as const).map(size => <button key={size} aria-pressed={scene.size === size} className={scene.size === size ? 'active' : ''} onClick={() => patch({ size })}><span>{size}</span><small>{size === 'S' ? 'Компактная' : 'Подробная'}</small>{scene.size === size && <Check size={14} />}</button>)}</div><p className="field-hint">При смене размера подставляем соответствующие исходные SVG.</p></section>
+        <section className="property-section"><div className="section-title"><h3>Размер иллюстрации</h3><span className="subtle-label">ДЕТАЛИЗАЦИЯ</span></div><div className="size-switch">{(['S', 'L'] as const).map(size => <button key={size} aria-pressed={scene.size === size} className={scene.size === size ? 'active' : ''} onClick={() => patch({ size })}><span>{size}</span><small>{size === 'S' ? 'Компактная' : 'Подробная'}</small>{scene.size === size && <Check size={14} />}</button>)}</div><p className="field-hint">Размер задаёт масштаб предметов на холсте.</p></section>
         <section className="property-section"><div className="section-title"><h3>Цветовая схема</h3><span className="count-badge">{catalog.palettes.length + scene.customPalettes.length}</span></div><div className="palette-list">{[...catalog.palettes, ...scene.customPalettes].map(item => <button className={`palette-option ${scene.paletteId === item.id ? 'active' : ''}`} key={item.id} aria-pressed={scene.paletteId === item.id} onClick={() => patch({ paletteId: item.id })}><span className="palette-swatches">{(['background.base', 'background.strong', 'object.primary', 'object.secondary'] as const).map(role => <i key={role} style={{ background: item.colors[role] }} />)}</span><span>{item.name}</span>{scene.paletteId === item.id && <Check size={15} />}</button>)}</div><button className="upload-palette" onClick={() => paletteInput.current?.click()}><Upload size={14} />Загрузить палитру <span>JSON</span></button></section>
         <section className="property-section composition-section"><div className="section-title"><h3>Композиция</h3></div><label className="toggle-row"><span>Показывать фон</span><button className={`toggle ${scene.backgroundVisible ? 'on' : ''}`} role="switch" aria-label="Показывать фон" aria-checked={scene.backgroundVisible} onClick={() => patch({ backgroundVisible: !scene.backgroundVisible })}><span /></button></label><div className="range-heading"><label htmlFor="composition-scale">Общий масштаб</label><span>{Math.round(scene.compositionScale * 100)}%</span></div><input id="composition-scale" aria-label="Общий масштаб композиции" type="range" min="15" max="150" value={Math.round(scene.compositionScale * 100)} onChange={event => patch({ compositionScale: Number(event.target.value) / 100 })} /><p className="field-hint">Соотношение размеров предметов сохраняется.</p></section>
         <section ref={selectedSection} className="property-section selected-section"><div className="section-title"><h3>{selectedDefinition?.name ?? 'Предмет'}</h3>{selected && <span className="selected-label">ВЫБРАН</span>}</div>{selected ? <>

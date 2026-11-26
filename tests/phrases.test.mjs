@@ -1,12 +1,10 @@
+import { catalog } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { selectObjectsByTheme, validateMeaningResult, objectsFromMeaning } from '../.build/editor/meaning.js';
 import { matchMeaningPhrases } from '../.build/editor/phrases.js';
 import { createBlankScene, validateScene } from '../.build/editor/model.js';
 import { generateLayouts } from '../.build/editor/layout.js';
-
-const catalog = JSON.parse(await readFile(new URL('../public/library/catalog.json', import.meta.url), 'utf8'));
 const ids = phrase => selectObjectsByTheme(catalog, phrase).items.map(item => item.objectId);
 
 test('paraphrases recognize verb forms, bounded modifiers and idioms without dependencies', () => {

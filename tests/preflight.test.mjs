@@ -1,13 +1,14 @@
+import { catalog, texts } from './fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { inspectComposition } from '../.build/editor/preflight.js';
 import { createBlankScene } from '../.build/editor/model.js';
 import { customLibrary, customTexts, readCustomSvg } from '../.build/library/custom.js';
 import { exportSvg } from '../.build/editor/svg.js';
 globalThis.DOMParser=DOMParser;globalThis.XMLSerializer=XMLSerializer;
-const base=JSON.parse(await readFile(new URL('../public/library/catalog.json',import.meta.url),'utf8'));
+
+const base = catalog;
 function catalogFor(width=100,height=100){
  const definition=base.objects[0],original=definition.variants.L.main;
  const asset={...original,width,height};

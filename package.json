@@ -8,15 +8,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "library:build": "node scripts/build-library.mjs",
-    "library:check": "node scripts/build-library.mjs --check",
     "dev": "vite --host 127.0.0.1",
     "preview": "vite preview --host 127.0.0.1",
-    "build:core": "npm run library:build && tsc",
+    "build:core": "tsc",
     "build": "npm run build:core && vite build",
-    "examples:build": "npm run build:core && node scripts/generate-examples.mjs",
     "test": "npm run build:core && node --test tests/*.test.mjs",
-    "check": "npm run library:check && tsc --noEmit"
+    "check": "tsc --noEmit"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.11",
